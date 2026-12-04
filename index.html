@@ -632,6 +632,7 @@ function drawPlan(){
   const gr=[];r.es.forEach((e,k)=>{if(!gr.length||gr[gr.length-1].name!==e.name)gr.push({name:e.name,k})});
   (NAV&&NAV.on?[]:gr).forEach((g,gi)=>{const A=nodes[r.path[g.k]],B=nodes[r.path[g.k+1]],L=Math.hypot(B.x-A.x,B.y-A.y)||1,t=Math.min(1,30/L),x=A.x+(B.x-A.x)*t,y=A.y+(B.y-A.y)*t;
    h+=`<g transform="translate(${x},${y-0})" pointer-events="none"><circle r="10" fill="var(--ink)" stroke="var(--panel)" stroke-width="2.5"/><text text-anchor="middle" dy="4" font-size="12" font-weight="700" fill="var(--panel)">${gi+1}</text></g>`});}
+ h+=anLayer();
  // сообщения
  liveReports().forEach(r=>{const e=edges[r.edge],x=(nodes[e.a].x+nodes[e.b].x)/2,y=(nodes[e.a].y+nodes[e.b].y)/2;
   h+=`<g transform="translate(${x},${y})" role="img" aria-label="Сообщение о проблеме: ${esc(r.type)}"><polygon points="0,-13 12,9 -12,9" fill="var(--bad)" stroke="var(--panel)" stroke-width="2"/><text x="0" y="6" text-anchor="middle" font-size="12" font-weight="700" fill="var(--panel)">!</text></g>`});
@@ -673,6 +674,7 @@ function showPoi(id){const p=pois[id],[lv,tx,why]=poiFit(p),box=$('#detail');box
  box.innerHTML=`<div class="top row" style="justify-content:space-between;align-items:center"><h2>${esc(p.name)}</h2><button class="btn sec sm" data-act="closeDetail">Закрыть</button></div>
  <p><span class="pill ${lv}">${tx}</span> <span class="mut">${esc(why.join(', '))}</span></p>
  <div class="tw"><table><tr><th>Тип</th><td>${TYPES[p.type][1]}</td><th>Вход</th><td>${ent}</td></tr>${p.door?`<tr><th>Дверь</th><td>${p.door} см</td><th>Лифт</th><td>${{yes:'есть',no:'нет',na:'не требуется'}[p.elev]}</td></tr>`:''}<tr><th>Тактильная разметка</th><td>${p.tact?'есть':'нет'}</td><th>Индукционная петля</th><td>${p.loop?'есть':'нет'}</td></tr>${p.wc!=='none'?`<tr><th>Туалет</th><td colspan="3">${p.wc==='accessible'?'приспособлен':'обычный'}</td></tr>`:''}</table></div>
+ ${p.type==='stop'?trStopInfoHtml(id):''}
  ${freshBadge(vts('p',p))}${ownerLine(p)}
  <div class="row"><button class="btn sm" data-act="setFrom" data-id="${id}">Начать отсюда</button><button class="btn sm" data-act="setTo" data-id="${id}">Построить маршрут сюда</button><button class="btn sec sm" data-act="confirmPoi" data-id="${id}">Данные актуальны</button></div>`;
  drawMap();say('Открыт объект '+p.name)}
@@ -708,6 +710,7 @@ function drawRoute(){
  ${addrField('from','Откуда',S.from)}
  ${addrField('to','Куда',S.to)}
  <div class="row"><button class="btn sec" data-act="swap">Поменять местами</button><button class="btn" data-act="build">Построить маршруты</button></div>
+ <div class="row"><button type="button" class="btn sec" data-a2="trOpen">Поездка на транспорте</button></div>
  <p class="mut">Профиль: <b>${esc(S.profile.name)}</b>. Маршруты рассчитываются с учётом ограничений выбранного профиля.</p>
  <div id="variants" class="cards"></div>`;
  afterRouteDraw();buildRoutes(false)}
@@ -760,7 +763,8 @@ function drawResult(){const r=curRoute,box=$('#result');if(!r)return;const [c,t]
  if($('#stRoute')){$('#stRoute').textContent=MODES[r.mode]+': '+placeName(S.from)+' → '+placeName(S.to);$('#stLen').textContent=r.len;$('#stScore').textContent=r.score+' / 100'}
  box.innerHTML=`<div class="top row" style="justify-content:space-between;align-items:center"><h2>Маршрут: ${MODES[r.mode].toLowerCase()}</h2><span style="display:flex;align-items:center;gap:.6rem">${ring(r.score,c,48)}<b class="${c}">${t}</b></span></div>
  <p class="mut">${esc(placeName(S.from))} → ${esc(placeName(S.to))} · ${r.len} м</p>
- <div class="row"><button class="btn" data-a2="navAsk">Начать движение</button><button class="btn sec" data-a2="qrOpen">QR-код</button><button class="btn sec" data-a2="favAdd" aria-pressed="${favIdx()>=0}">${favIdx()>=0?'★ В избранном':'☆ В избранное'}</button></div>
+ ${wxNote()}
+ <div class="row"><button class="btn" data-a2="navAsk">Начать движение</button><button class="btn sec" data-a2="navWalk">Пройти заранее</button><button class="btn sec" data-a2="qrOpen">QR-код</button><button class="btn sec" data-a2="favAdd" aria-pressed="${favIdx()>=0}">${favIdx()>=0?'★ В избранном':'☆ В избранное'}</button></div>
  ${r.hard?`<p class="bad"><b>Внимание: на маршруте ${r.hard} препятствий, непроходимых при вашем профиле.</b> Выберите другой вариант или обратитесь за сопровождением.</p>`:''}
  ${r.stale?`<p class="warn">Устаревшие данные на участках маршрута: ${r.stale}. Оценка менее надёжна.</p>`:''}
  <ol class="steps">${st.map(s=>`<li>${esc(s.t)}${s.iss.filter(x=>x.k!=='stale').length?`<ul class="l" style="list-style:none;padding:0">${s.iss.filter(x=>x.k!=='stale').map(x=>`<li>${btChip(x.k)} ${esc(x.t)}</li>`).join('')}</ul>`:''}</li>`).join('')}</ol>
@@ -893,16 +897,16 @@ function refreshAll(){drawTabs();drawRoute();drawToday();drawMore();drawHeader()
 const PROJ={K:62460.1977,x0:2350252.321,y0:-6178101.102,S:0.565232,ox:179.912};
 const toPx=(lat,lon)=>({x:(lon*PROJ.K-PROJ.x0)*PROJ.S+PROJ.ox,y:(-lat*110574-PROJ.y0)*PROJ.S+30});
 const toLL=(x,y)=>({lat:-((y-30)/PROJ.S+PROJ.y0)/110574,lon:((x-PROJ.ox)/PROJ.S+PROJ.x0)/PROJ.K});
-const NEWSUB=['weather','emerg','voice','events','escort','trusted','comm','feedback','analytics','offline','feat'];
+const NEWSUB=['transit','analysis','weather','emerg','voice','events','escort','trusted','comm','feedback','analytics','offline','feat'];
 SUB.push(...NEWSUB);
 NEWSUB.forEach(k=>{const d=document.createElement('div');d.id='tp-'+k;d.className='tp';d.setAttribute('role','tabpanel');d.hidden=true;$('#tp-more').after(d)});
 const featOn=k=>!S.feat||S.feat[k]!==false;
 const fmtDT=ts=>new Date(ts).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
 const ttsSay=t=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='ru-RU';speechSynthesis.speak(u)}catch(e){}};
 const copyText=(t,ok)=>{try{navigator.clipboard.writeText(t).then(()=>toast(ok||'Скопировано'),()=>toast('Не удалось скопировать: выделите текст вручную'))}catch(e){toast('Не удалось скопировать: выделите текст вручную')}};
-const MORE=[['profile','Мой профиль','Ограничения, покрытие'],['weather','Погода и ремонты','Условия на маршруте, временные ограничения','weather'],['emerg','Экстренный вызов','Скорая, такси, карточка для диспетчера','emerg'],['voice','Голос и жесты','Команды голосом и текстом, карточки для общения','voice'],['events','Мероприятия рядом','Доступные события и путь к ним','events'],['escort','Заявка на сопровождение','Помощь при визите в учреждение','escort'],['trusted','Доверенное лицо','Маршрут и сигнал при отклонении','trusted'],['comm','Группы и чаты','Общение, обмен маршрутами, жалобы','comm'],['feedback','Обратная связь и поддержка','Отзыв, вопрос в поддержку, частые вопросы','feedback'],['offline','Без интернета и установка','Сохранённые маршруты, работа офлайн'],['data','Данные и приватность','Актуальность, мои данные, удаление'],['analytics','Для органов власти','Статистика и приоритеты адаптации','analytics'],['view','Вид и доступность','Крупный текст, контраст, тема'],['feat','Функции и режим киоска','Отключение модулей, сроки обновления']];
+const MORE=[['profile','Мой профиль','Ограничения, покрытие'],['weather','Погода и ремонты','Условия на маршруте, временные ограничения','weather'],['emerg','Экстренный вызов','Скорая, такси, карточка для диспетчера','emerg'],['voice','Голос и жесты','Команды голосом и текстом, карточки для общения','voice'],['events','Мероприятия рядом','Доступные события и путь к ним','events'],['escort','Заявка на сопровождение','Помощь при визите в учреждение','escort'],['trusted','Доверенное лицо','Маршрут и сигнал при отклонении','trusted'],['comm','Группы и чаты','Общение, обмен маршрутами, жалобы','comm'],['feedback','Обратная связь и поддержка','Отзыв, вопрос в поддержку, частые вопросы','feedback'],['offline','Без интернета и установка','Сохранённые маршруты, работа офлайн'],['data','Данные и приватность','Актуальность, мои данные, удаление'],['transit','Транспорт','Остановки, номера маршрутов, поездка','transit'],['analysis','Анализ района','Что починить первым, зона досягаемости, обращение в управу','analysis'],['analytics','Для органов власти','Статистика и приоритеты адаптации','analytics'],['view','Вид и доступность','Крупный текст, контраст, тема'],['feat','Функции и режим киоска','Отключение модулей, сроки обновления']];
 function drawMore(){$('#tp-more').innerHTML=`<h2>Ещё</h2><div class="fcs">${MORE.filter(m=>!m[3]||featOn(m[3])).map(([k,t,d])=>`<button type="button" class="fc" data-tab="${k}"><span class="ft"><b>${t}</b><span class="mut">${d}</span></span><span class="fs">›</span></button>`).join('')}</div>`}
-const SUBDRAW={weather:()=>drawWeather(),emerg:()=>drawEmerg(),voice:()=>drawVoice(),events:()=>drawEvents(),escort:()=>drawEscort(),trusted:()=>drawTrusted(),comm:()=>drawComm(),feedback:()=>drawFeedback(),analytics:()=>drawAnalytics(),offline:()=>drawOffline(),feat:()=>drawFeat()};
+const SUBDRAW={weather:()=>drawWeather(),emerg:()=>drawEmerg(),voice:()=>drawVoice(),events:()=>drawEvents(),escort:()=>drawEscort(),trusted:()=>drawTrusted(),comm:()=>drawComm(),feedback:()=>drawFeedback(),transit:()=>drawTransit(),analysis:()=>drawAnalysis(),analytics:()=>drawAnalytics(),offline:()=>drawOffline(),feat:()=>drawFeat()};
 function drawSub(k){if(SUBDRAW[k])SUBDRAW[k]()}
 function drawModules(){drawSub(S.tab);drawHeader()}
 function drawHeader(){const s=$('#sosBtn'),m=$('#micBtn'),g=$('#gestBtn'),n=$('#chipNet'),k=$('#chipKiosk');if(s)s.hidden=!featOn('emerg');if(m)m.hidden=!featOn('voice');if(g)g.hidden=!featOn('voice');if(n)n.hidden=navigator.onLine!==false;if(k)k.hidden=!S.kiosk}
@@ -973,22 +977,193 @@ function applyHash(){const h=(location.hash||'').replace(/^#/,'');let m;
   FILLED.from=FILLED.to=true;S.from=qrPlace(a);S.to=qrPlace(b);S.mode=md;S.tab='route';curRoute=null;drawTabs();drawRoute();drawToday();noteHist();save();done();toast('Маршрут открыт по QR-коду')}
  else if((m=h.match(/^(from|to)=(\S+)$/))){const side=m[1],k=m[2];if(!qrKeyOk(k))return;
   FILLED[side]=true;S[side]=qrPlace(k);S.tab='route';curRoute=null;drawTabs();drawRoute();drawToday();save();done();toast(side==='from'?'Точка «Откуда» задана по QR-коду. Теперь укажите, куда идти':'Точка «Куда» задана по QR-коду. Теперь укажите, откуда идти')}}
+const TR={"routes":[{"r":"605","m":"bus","f":"Платформа Лось","t":"Юрловский проезд","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,4,3,1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"124","m":"bus","f":"Станция Лосиноостровская","t":"Отрадная улица","s":[-1,-1,-1,-1,-1,-1,-1,4,0,-1,-1,-1,-1,-1,-1,-1,5,1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"17","m":"tram","f":"Усадьба Останкино","t":"Медведково","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,0,-1,-1,-1,-1,-1]},{"r":"17","m":"tram","f":"Медведково","t":"Усадьба Останкино","s":[-1,-1,-1,-1,-1,0,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"м54","m":"bus","f":"МЦД Лихоборы","t":"Станция Лосиноостровская","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,2,3,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"м54","m":"bus","f":"Станция Лосиноостровская","t":"МЦД Лихоборы","s":[-1,-1,-1,-1,-1,-1,-1,-1,4,3,1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"605","m":"bus","f":"Юрловский проезд","t":"Платформа Лось","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,2,3,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"124","m":"bus","f":"Отрадная улица","t":"Станция Лосиноостровская","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,6,-1,-1,-1,-1,-1,-1,-1,-1,0,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"517","m":"bus","f":"Проектируемый проезд № 5016","t":"Метро «Ботанический сад»","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,4,3,1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"517","m":"bus","f":"Метро «Ботанический сад»","t":"Осташковская улица","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,2,3,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"61","m":"bus","f":"Ясный проезд","t":"Метро «Ботанический сад»","s":[-1,-1,5,2,3,11,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"61","m":"bus","f":"Метро «Ботанический сад»","t":"Ясный проезд","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,11,3,6,-1,-1,-1]},{"r":"628","m":"bus","f":"Ясный проезд","t":"Метро «Отрадное»","s":[-1,-1,5,20,55,14,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"628","m":"bus","f":"Метро «Отрадное»","t":"Ясный проезд","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,15,16,13,6,-1,-1,-1]},{"r":"238","m":"bus","f":"Метро «Окружная»","t":"Станция Лосиноостровская","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,2,3,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"238","m":"bus","f":"Станция Лосиноостровская","t":"Метро «Окружная»","s":[-1,-1,-1,-1,-1,-1,-1,4,3,1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"238к","m":"bus","f":"Отрадная улица","t":"Станция Лосиноостровская","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,2,3,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"238к","m":"bus","f":"Станция Лосиноостровская","t":"Отрадная улица","s":[-1,-1,-1,-1,-1,-1,-1,4,3,1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"н6","m":"bus","f":"Метро «Китай-город»","t":"Осташковская улица","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,4,0,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"н6","m":"bus","f":"Осташковская улица","t":"Метро «Китай-город»","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,0,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"540","m":"bus","f":"Метро «Окружная»","t":"Проезд Русанова","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,20,55,14,-1,-1,-1,-1,-1,-1]},{"r":"540","m":"bus","f":"Проезд Русанова","t":"Метро «Окружная»","s":[-1,-1,-1,-1,-1,-1,-1,15,16,13,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"393","m":"bus","f":"Осташковская улица","t":"Ясный проезд","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,0,3,6,-1,-1,-1]},{"r":"428","m":"bus","f":"Северодвинская улица","t":"ВДНХ (главный вход)","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,0,11,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"428","m":"bus","f":"ВДНХ (главный вход)","t":"Северодвинская улица","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,11,0,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"928","m":"bus","f":"МЦД Грачёвская","t":"Станция Лосиноостровская","s":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,0,-1,-1,-1,-1,-1,-1,-1,-1]},{"r":"928","m":"bus","f":"Станция Лосиноостровская","t":"МЦД Грачёвская","s":[-1,-1,-1,-1,-1,-1,-1,-1,4,0,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]}],"info":{"4":{"bench":"yes","shelter":"yes","lit":"yes","tactile_paving":"no","bin":"yes"},"3":{"bench":"yes","shelter":"yes","lit":"no","tactile_paving":"no","bin":"yes"},"1":{"bench":"yes","shelter":"yes","lit":"yes","bin":"yes"},"0":{"bench":"yes","shelter":"yes","lit":"yes","bin":"yes","wheelchair":"limited"},"5":{"bench":"yes","shelter":"yes","lit":"yes"},"2":{"bench":"yes","shelter":"yes","lit":"yes","tactile_paving":"no","bin":"yes"},"6":{"bench":"yes","shelter":"yes","lit":"yes"},"11":{"shelter":"yes","lit":"yes","bin":"no"},"20":{"shelter":"yes","lit":"yes","tactile_paving":"no"},"55":{"lit":"yes"},"14":{"lit":"yes"},"15":{"bench":"yes","shelter":"yes","lit":"yes","bin":"yes"},"16":{"bench":"yes","shelter":"yes","lit":"yes","bin":"yes"},"13":{"lit":"yes"}}};
+/* ---------- ТРАНСПОРТ: остановки, маршруты, поездка ---------- */
+const TRS={from:null,to:null};
+const trKind=m=>m==='tram'?'Трамвай':'Автобус';
+const trRef=r=>(r.m==='tram'?'трамвай ':'')+r.r;
+function trStopName(pi){return pois[pi].name}
+function trRoutesAt(pi){const m=new Map();TR.routes.forEach(r=>{if(r.s.includes(pi)){const k=r.m+r.r;if(!m.has(k))m.set(k,{r:r.r,m:r.m,to:new Set()});m.get(k).to.add(r.t)}});return [...m.values()].sort((a,b)=>(a.m>b.m?1:a.m<b.m?-1:0)||String(a.r).localeCompare(String(b.r),'ru',{numeric:true}))}
+function trFacts(pi){const f=(TR.info&&TR.info[pi])||{},a=[],b=[];
+ f.shelter==='yes'?a.push('навес'):f.shelter==='no'&&b.push('навеса нет');f.bench==='yes'?a.push('скамейка'):f.bench==='no'&&b.push('скамейки нет');f.lit==='yes'?a.push('освещение'):f.lit==='no'&&b.push('нет освещения');
+ f.tactile_paving==='yes'?a.push('тактильная плитка'):f.tactile_paving==='no'&&b.push('тактильной плитки нет');
+ const wc={yes:'платформа доступна для коляски',limited:'платформа доступна с ограничениями',no:'платформа недоступна для коляски'}[f.wheelchair];if(wc)a.push(wc);
+ return{has:a,no:b,wheel:f.wheelchair||'',tact:f.tactile_paving||''}}
+function trAdvice(pi){const f=trFacts(pi),w=[];
+ if(S.preset==='vision'&&f.tact!=='yes')w.push(f.tact==='no'?'на остановке нет тактильной плитки':'про тактильную плитку нет данных');
+ if(S.preset==='wheel'&&f.wheel==='')w.push('доступность платформы для коляски в данных не указана');
+ return w}
+function trWalk(a,b){if(a===b)return{d:0,bad:false};try{const {es}=dijkstra(a,b,'safe');if(a!==b&&!es.length)return{d:null,bad:true};return{d:Math.round(es.reduce((t,e)=>t+e.len,0)),bad:es.some(e=>level(e,S.profile)==='bad')}}catch(e){return{d:null,bad:true}}}
+function trStopInfoHtml(pi){const rs=trRoutesAt(pi),f=trFacts(pi);if(!rs.length&&!f.has.length&&!f.no.length)return'';
+ const adv=trAdvice(pi);
+ return `<div class="tw" style="margin-top:.4rem"><table>${rs.length?`<tr><th>Маршруты</th><td colspan="3">${rs.map(r=>`<b>${r.m==='tram'?'трамвай ':'авт. '}${esc(r.r)}</b> <span class="mut">в сторону ${esc([...r.to].join(' / '))}</span>`).join('<br>')}</td></tr>`:''}
+ <tr><th>На остановке</th><td colspan="3">${f.has.length?esc(f.has.join(', ')):'<span class="mut">нет данных</span>'}${f.no.length?`<br><span class="mut">${esc(f.no.join(', '))}</span>`:''}</td></tr>
+ ${adv.length?`<tr><th>Для вашего профиля</th><td colspan="3">${esc(adv.join('; '))}</td></tr>`:''}</table></div><p class="mut">Низкопольность транспорта и расписание в данных OpenStreetMap не указаны.</p>`}
+function trOptions(selFrom,selTo){const ter=[...new Set(TR.routes.map(r=>r.t))].sort((a,b)=>a.localeCompare(b,'ru'));
+ return {from:placeOptions(selFrom),to:`${placeOptions(selTo)}<optgroup label="Конечные остановки маршрутов (вне карты)">${ter.map(t=>`<option value="t:${esc(t)}"${selTo==='t:'+t?' selected':''}>${esc(t)}</option>`).join('')}</optgroup>`}}
+function trPlan(fromKey,toKey){const rn=nodeOf(fromKey),terminus=toKey.startsWith('t:')?toKey.slice(2):null,bn=terminus?null:nodeOf(toKey),wcache={};
+ const w1=pi=>wcache[pi]||(wcache[pi]=trWalk(rn,pois[pi].node)),res=new Map();
+ TR.routes.forEach(rt=>{const s=rt.s;
+  for(let i=0;i<s.length;i++){if(s[i]<0)continue;const A=w1(s[i]);if(A.d==null)continue;
+   if(terminus){if(rt.t!==terminus||i===s.length-1)continue;const k='t|'+s[i];if(!res.has(k))res.set(k,{A:s[i],walk1:A,refs:new Map(),n:s.length-1-i,bad:A.bad});const o=res.get(k);o.refs.set(rt.m+rt.r,rt)}
+   else for(let j=i+1;j<s.length;j++){if(s[j]<0||s[j]===s[i])continue;const B=trWalk(pois[s[j]].node,bn);if(B.d==null)continue;const k=s[i]+'|'+s[j];if(!res.has(k))res.set(k,{A:s[i],B:s[j],walk1:A,walk2:B,refs:new Map(),n:j-i,bad:A.bad||B.bad});const o=res.get(k);o.refs.set(rt.m+rt.r,rt);if(j-i<o.n)o.n=j-i}}});
+ let arr=[...res.values()];
+ arr.forEach(o=>{o.total=o.walk1.d+(o.walk2?o.walk2.d:0)});
+ arr.sort((a,b)=>(a.bad-b.bad)||a.total-b.total||a.n-b.n);
+ // убрать почти одинаковые: один вариант на пару остановок по названию
+ const seen=new Set(),out=[];for(const o of arr){const k=trStopName(o.A)+'|'+(o.B!=null?trStopName(o.B):'')+[...o.refs.keys()].sort().join(',');if(seen.has(k))continue;seen.add(k);out.push(o);if(out.length>=5)break}
+ const direct=terminus?null:trWalk(rn,bn);let better=out,skipped=0;if(direct&&direct.d!=null&&!direct.bad){better=out.filter(o=>o.total<direct.d-30);skipped=out.length-better.length}
+ return{opts:better,skipped,direct,terminus}}
+function drawTransit(){const el=$('#tp-transit');if(!el)return;
+ const fk=TRS.from||(FILLED.from?S.from:CENTER_KEY),tk=TRS.to||(FILLED.to?S.to:'t:Метро «Ботанический сад»');
+ TRS.from=fk;TRS.to=tk;let plan=null,err='';
+ try{plan=trPlan(fk,tk)}catch(e){err='Не удалось построить поездку'}
+ const so=trOptions(fk,tk);
+ const stopsHtml=()=>{const ids=[...new Set(TR.routes.flatMap(r=>r.s).filter(x=>x>=0))];return ids.map(pi=>pois[pi])}
+ el.innerHTML=`<h2>Транспорт</h2>
+ <p class="mut">Поездка строится по остановкам и маршрутам, которые есть в загруженных данных района. Дорога до остановки считается с учётом вашего профиля «${esc(S.profile.name)}». Показываются только расстояния и число остановок.</p>
+ <label class="fld">Откуда<select data-tr="from">${so.from}</select></label>
+ <label class="fld">Куда<select data-tr="to">${so.to}</select></label>
+ <div class="row"><button type="button" class="btn sec sm" data-a2="trSwap" ${tk.startsWith('t:')?'disabled':''}>Поменять местами</button></div>
+ ${err?`<p class="mut">${err}</p>`:''}
+ ${plan&&plan.direct?`<p class="mut">Пешком напрямую: ${plan.direct.d==null?'пути без барьеров нет':fmtD(plan.direct.d)}${plan.direct.bad?' (через барьер)':''}.</p>`:''}
+ ${plan?(plan.opts.length?plan.opts.map((o,i)=>{const refs=[...o.refs.values()],adv=[...trAdvice(o.A).map(x=>(o.B!=null?'посадка: ':'')+x),...(o.B!=null?trAdvice(o.B).map(x=>'выход: '+x):[])],A=pois[o.A],B=o.B!=null?pois[o.B]:null;
+  const dir=[...new Set(refs.map(r=>r.t))].join(' / ');
+  return `<div class="card"><h3>Вариант ${i+1}: ${refs.map(r=>`<span class="pill ok">${esc(trRef(r))}</span>`).join(' ')}</h3>
+  <p><b>1. ${o.walk1.d?'Пешком '+fmtD(o.walk1.d)+' до остановки':'Вы уже на остановке'} «${esc(A.name)}»</b>${o.walk1.bad?' <span class="mut">(через барьер)</span>':''}.</p>
+  <p><b>2. ${refs.every(r=>r.m==='tram')?'Трамвай':refs.every(r=>r.m==='bus')?'Автобус':'Транспорт'} ${esc(refs.map(r=>r.r).join(', '))}</b> в сторону ${esc(dir)}: ${o.n} ${(n=>n%10===1&&n%100!==11?'остановка':[2,3,4].includes(n%10)&&![12,13,14].includes(n%100)?'остановки':'остановок')(o.n)}.</p>
+  <p><b>3. ${B?`Выйти на остановке «${esc(B.name)}», ${o.walk2.d?'пешком '+fmtD(o.walk2.d)+' до':'это и есть'} «${esc(placeName(tk))}»${o.walk2.bad?' (через барьер)':''}.`:`Выйти на конечной: ${esc(plan.terminus)}.`}</b></p>
+  <p class="mut">${B?`Всего пешком: ${fmtD(o.total)}. `:''}${trFacts(o.A).has.length?'Остановка посадки: '+esc(trFacts(o.A).has.join(', '))+'.':'Данных об оснащении остановки нет.'}</p>
+  ${adv.length?`<p class="mut">Для вашего профиля: ${esc(adv.join('; '))}.</p>`:''}
+  <div class="row"><button type="button" class="btn sm" data-a2="trWalk" data-from="${esc(fk)}" data-to="p${o.A}">Путь до остановки</button>${B?`<button type="button" class="btn sec sm" data-a2="trWalk" data-from="p${o.B}" data-to="${esc(tk)}">Путь от остановки</button>`:''}</div></div>`}).join(''):`<p class="mut">${plan.skipped?'Пешком идти ближе, чем добираться с остановками: поездка не нужна.':'Подходящих поездок в загруженных данных не нашлось. Возможно, до остановок нет пути без барьеров или эта пара мест не связана маршрутами района.'}</p>`):''}
+ <h3>Остановки района</h3>
+ <ul class="l">${stopsHtml().map(p=>`<li><b>${esc(p.name)}</b>${trRoutesAt(p.id).length?': '+esc(trRoutesAt(p.id).map(r=>(r.m==='tram'?'трамвай ':'')+r.r).join(', ')):''}</li>`).join('')}</ul>
+ <p class="mut">Остановки за пределами карты в данных не названы, поэтому промежуточные остановки вне района показываются только числом, а выйти можно на конечной.</p>`}
+document.addEventListener('change',ev=>{const t=ev.target;if(!t.dataset||!t.dataset.tr)return;TRS[t.dataset.tr]=t.value;drawTransit()});
+/* ---------- АНАЛИЗ РАЙОНА: что починить первым, зона досягаемости, обращение ---------- */
+const AN={sub:'fix',R:400,start:null,rank:null,rkey:'',focus:null,reach:null};
+const anFmt=n=>Math.round(n).toLocaleString('ru-RU');
+function anAdj(pass){const adj=nodes.map(()=>[]);edges.forEach((e,i)=>{if(pass(e,i)){adj[e.a].push([e.b,e.len]);adj[e.b].push([e.a,e.len])}});return adj}
+function anSP(adj,src,maxD){const d=new Float64Array(nodes.length).fill(Infinity);d[src]=0;const hp=[[0,src]];
+ while(hp.length){const top=hp[0],last=hp.pop();
+  if(hp.length){hp[0]=last;let i=0;for(;;){const a=2*i+1,b=a+1;let m=i;if(a<hp.length&&hp[a][0]<hp[m][0])m=a;if(b<hp.length&&hp[b][0]<hp[m][0])m=b;if(m===i)break;[hp[m],hp[i]]=[hp[i],hp[m]];i=m}}
+  const du=top[0],u=top[1];if(du>d[u])continue;if(maxD&&du>maxD)break;
+  for(const [v,w] of adj[u]){const nd=du+w;if(nd<d[v]){d[v]=nd;hp.push([nd,v]);let i=hp.length-1;while(i>0){const p=(i-1)>>1;if(hp[p][0]<=hp[i][0])break;[hp[p],hp[i]]=[hp[i],hp[p]];i=p}}}}
+ return d}
+function streetNear(x,y){let best=null;for(const e of edges){const n=e.name||'';if(!n||/^(пешеходн|лестница|тротуар|дорожка|проезд во дворе|двор|съезд|пандус)|переход|во дворе/i.test(n))continue;const A=nodes[e.a],B=nodes[e.b],dx=B.x-A.x,dy=B.y-A.y,L2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((x-A.x)*dx+(y-A.y)*dy)/L2)),d=Math.hypot(x-(A.x+dx*t),y-(A.y+dy*t));if(!best||d<best.d)best={d,n}}
+ return best&&best.d*M_PER_PX<200?best.n.replace(/\s*\(.*?\)\s*/g,'').trim():''}
+function anGroups(main){const bad=[];edges.forEach((e,i)=>{if(main.has(e.a)&&level(e,S.profile)==='bad')bad.push(i)});
+ const par=new Map(),find=x=>{while(par.get(x)!==x){par.set(x,par.get(par.get(x)));x=par.get(x)}return x};bad.forEach(i=>par.set(i,i));
+ const byNode=new Map();bad.forEach(i=>[edges[i].a,edges[i].b].forEach(nd=>{if(byNode.has(nd)){const r1=find(i),r2=find(byNode.get(nd));if(r1!==r2)par.set(r1,r2)}else byNode.set(nd,i)}));
+ const gm=new Map();bad.forEach(i=>{const r=find(i);if(!gm.has(r))gm.set(r,[]);gm.get(r).push(i)});
+ return [...gm.values()].map(es=>{const ns=new Set();es.forEach(i=>{ns.add(edges[i].a);ns.add(edges[i].b)});const pts=[...ns].map(n=>nodes[n]),cx=pts.reduce((t,p)=>t+p.x,0)/pts.length,cy=pts.reduce((t,p)=>t+p.y,0)/pts.length;
+  const isl=es.map(i=>issues(edges[i],S.profile));const step=isl.some(a=>a.some(x=>x.k==='step')),maxStep=Math.max(0,...es.map(i=>edges[i].step));
+  const reps=[...new Set(isl.flat().filter(x=>x.rep).map(x=>x.t.replace(/^сообщение:\s*/,'')))];
+  const near=pois.filter(p=>p.dest&&Math.hypot(p.x-cx,p.y-cy)*M_PER_PX<=70).sort((a,b)=>Math.hypot(a.x-cx,a.y-cy)-Math.hypot(b.x-cx,b.y-cy)).slice(0,3).map(p=>p.name);
+  return{es,cx,cy,kind:step?'step':'report',maxStep,reps,len:Math.round(es.reduce((t,i)=>t+edges[i].len,0)),street:streetNear(cx,cy),near}})}
+function anRank(){const badArr=edges.map(e=>level(e,S.profile)==='bad'),key=S.profile.name+'|'+badArr.filter(Boolean).length+'|'+S.reports.length;
+ if(AN.rank&&AN.rkey===key)return AN.rank;
+ const main=new Set(mainComp()),groups=anGroups(main),base=anAdj((e,i)=>!badArr[i]);
+ const src=[...new Set(pois.filter(p=>p.dest&&main.has(p.node)).map(p=>p.node))],d0=src.map(s=>anSP(base,s));
+ const stopAt=new Map();pois.filter(p=>p.type==='stop'&&main.has(p.node)).forEach(p=>{if(!stopAt.has(p.node))stopAt.set(p.node,p.name)});
+ const res=groups.map(g=>{const gs=new Set(g.es),adj=anAdj((e,i)=>!badArr[i]||gs.has(i));let saved=0,pairs=0,conn=0;const cnt=new Map(),hit=new Set(),bump=n=>cnt.set(n,(cnt.get(n)||0)+1);
+  let stN=0,stS=0;src.forEach((s,i)=>{const d1=anSP(adj,s);if(!stopAt.has(s)){let m0=Infinity,m1=Infinity;stopAt.forEach((nm,n)=>{if(d0[i][n]<m0)m0=d0[i][n];if(d1[n]<m1)m1=d1[n]});if(m0===Infinity&&m1<Infinity){stN++;stS+=300}else if(m0-m1>=15){stN++;stS+=m0-m1}}for(let j=i+1;j<src.length;j++){const t=src[j],a=d0[i][t],b=d1[t];if(a===Infinity&&b<Infinity){conn++;pairs++;bump(s);bump(t)}else if(a-b>=15){pairs++;saved+=a-b;bump(s);bump(t)}}});
+  return{...g,saved:Math.round(saved),pairs,conn,stN,stS:Math.round(stS),score:saved+conn*500+stS}});
+ res.sort((a,b)=>b.score-a.score);AN.rank=res;AN.rkey=key;AN.nPairs=src.length*(src.length-1)/2;AN.nPlaces=src.length;return res}
+function anStartKey(){return AN.start||(FILLED.from?S.from:CENTER_KEY)}
+function anReach(){const key=anStartKey(),sn=nodeOf(key),R=AN.R,main=new Set(mainComp()),badArr=edges.map(e=>level(e,S.profile)==='bad');
+ const dA=anSP(anAdj((e,i)=>!badArr[i]),sn,R+1),dB=anSP(anAdj(()=>true),sn,R+1),ok=[],lost=[];let lenA=0,lenB=0;
+ edges.forEach((e,i)=>{const a=Math.min(dA[e.a],dA[e.b])<=R,b=Math.min(dB[e.a],dB[e.b])<=R;if(b)lenB+=e.len;if(a){ok.push(i);lenA+=e.len}else if(b)lost.push(i)});
+ const stp=pois.filter(p=>p.type==='stop'),stA=stp.filter(p=>dA[p.node]<=R),stB=stp.filter(p=>dB[p.node]<=R),stLost=[...new Set(stB.filter(p=>!(dA[p.node]<=R)).map(p=>p.name))];
+ const pl=pois.filter(p=>p.dest),pa=pl.filter(p=>dA[p.node]<=R),pb=pl.filter(p=>dB[p.node]<=R),lostP=pb.filter(p=>!(dA[p.node]<=R));
+ // острова: части сети, отрезанные барьерами от основной
+ const adj=anAdj((e,i)=>!badArr[i]),comp=new Array(nodes.length).fill(-1),sizes=[];let c=0;
+ main.forEach(s=>{if(comp[s]>=0)return;let q=[s],n=0;comp[s]=c;while(q.length){const u=q.pop();n++;adj[u].forEach(([v])=>{if(comp[v]<0&&main.has(v)){comp[v]=c;q.push(v)}})}sizes.push(n);c++});
+ const big=sizes.indexOf(Math.max(...sizes)),isl=sizes.length-1,islP=pl.filter(p=>comp[p.node]>=0&&comp[p.node]!==big);
+ AN.reach={stA:stA.length,stB:stB.length,stLost,node:sn,key,ok,lost,lenA:Math.round(lenA),lenB:Math.round(lenB),pa:pa.length,pb:pb.length,lostP,isl,islNodes:sizes.reduce((t,n,i)=>i===big?t:t+n,0),islP}}
+function anLayer(){if(S.tab!=='analysis')return'';let h='';
+ if(AN.sub==='reach'&&AN.reach){const r=AN.reach,ln=(i,col)=>{const e=edges[i],A=nodes[e.a],B=nodes[e.b];return `<line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="${col}" stroke-width="5" stroke-linecap="round" opacity=".85"/>`};
+  r.lost.forEach(i=>h+=ln(i,'var(--warn)'));r.ok.forEach(i=>h+=ln(i,'var(--ok)'));const s=nodes[r.node];h+=`<circle cx="${s.x}" cy="${s.y}" r="8" fill="#fff" stroke="var(--ink)" stroke-width="3"/>`}
+ if(AN.sub==='fix'&&AN.rank){AN.rank.filter(g=>g.score>0).slice(0,8).forEach((g,i)=>{g.es.forEach(id=>{const e=edges[id],A=nodes[e.a],B=nodes[e.b];h+=`<line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="var(--bad)" stroke-width="${AN.focus===i?9:6}" stroke-linecap="round"/>`});
+  h+=`<g transform="translate(${g.cx},${g.cy})" pointer-events="none"><circle r="${AN.focus===i?14:11}" fill="var(--bad)" stroke="#fff" stroke-width="2.5"/><text text-anchor="middle" dy="4" font-size="12" font-weight="800" fill="#fff">${i+1}</text></g>`})}
+ return h}
+function anLetter(g){const ll=toLL(g.cx,g.cy),c='#to=c'+Math.round(g.cx)+'_'+Math.round(g.cy),url=PUBLIC_URL+c,pl=g.near.length?`, вблизи: ${g.near.join(', ')}`:'',loc=g.street?`у «${g.street}»`:'на территории района';
+ const what=g.kind==='step'?`лестница без пандуса (ступени высотой около ${g.maxStep} см, протяжённость участка около ${g.len} м)`:`участок, на котором жители сообщили о препятствии: ${g.reps.join('; ')||'требуется обследование'}`;
+ const eff=g.pairs?`По оценке картографического приложения «АТЛАС» (на основе открытых данных OpenStreetMap), устройство пандуса или съезда на этом участке затронет пары социально значимых объектов района (${g.pairs}): ${[g.saved?`пути между ними сократятся в сумме на ${anFmt(g.saved)} м`:'',g.conn?`для ${g.conn} пар появится маршрут без барьеров, которого сейчас нет`:''].filter(Boolean).join(', ')}. ${g.stN?` Участок влияет и на доступ к остановкам общественного транспорта: путь до ближайшей остановки сократится для ${g.stN} мест района.`:''} Расчёт оценочный и требует проверки на месте.`:'Участок снижает доступность района для маломобильных граждан. Оценка по данным приложения «АТЛАС» требует проверки на месте.';
+ return `В управу района Южное Медведково города Москвы
+
+ОБРАЩЕНИЕ
+об устранении барьера для маломобильных граждан
+
+От: [ФИО заявителя]
+Контакты для ответа: [телефон или электронная почта]
+
+Прошу рассмотреть возможность устройства пандуса (съезда) или иного устранения барьера на участке пешеходной сети ${loc}${pl}.
+Координаты участка: ${ll.lat.toFixed(5)}, ${ll.lon.toFixed(5)}.
+
+На указанном участке расположена ${what}. Для людей на кресле-коляске, с детской коляской, с тростью и других маломобильных граждан участок непроходим или опасен.
+
+${eff}
+
+Место на карте: ${url}
+
+Прошу рассмотреть обращение и сообщить о принятом решении по указанным контактным данным.
+
+Дата: ${fmtDate(Date.now())}
+Подпись: ____________________`}
+function anSeg(){return `<div class="seg fbseg" role="group" aria-label="Раздел анализа">${[['fix','Что починить первым'],['reach','Зона досягаемости']].map(([k,t])=>`<button type="button" class="${AN.sub===k?'on':''}" aria-pressed="${AN.sub===k}" data-a2="anSub" data-id="${k}">${t}</button>`).join('')}</div>`}
+function drawAnalysis(){const el=$('#tp-analysis');if(!el)return;
+ if(AN.sub==='fix'){
+  if(!AN.rank||AN.rkey!==S.profile.name+'|'+edges.filter(e=>level(e,S.profile)==='bad').length+'|'+S.reports.length){el.innerHTML=`<h2>Анализ района</h2>${anSeg()}<p class="mut" role="status">Считаю, какие барьеры сильнее всего удлиняют пути между местами…</p>`;setTimeout(()=>{anRank();drawAnalysis();drawMap()},40);return}
+  const R=AN.rank,use=R.filter(g=>g.score>0),zero=R.length-use.length;
+  el.innerHTML=`<h2>Анализ района</h2>${anSeg()}
+  <h3>Что починить первым</h3>
+  <p class="mut">Для вашего профиля «${esc(S.profile.name)}». Приложение берёт ${AN.nPlaces} мест района (${anFmt(AN.nPairs)} пар), находит кратчайшие пути без барьеров, затем по очереди «ремонтирует» каждый барьер и смотрит, насколько короче становятся пути. Чем больше выигрыш, тем выше в списке. Расстояния считаются по дорожкам.</p>
+  ${use.length?use.slice(0,8).map((g,i)=>`<div class="card"><div class="top"><h3>№${i+1}. ${g.kind==='step'?'Лестница':'Участок с препятствием'}${g.street?' у «'+esc(g.street)+'»':''}</h3></div>
+   ${g.near.length?`<p class="mut">Рядом: ${esc(g.near.join(', '))}</p>`:''}
+   <p>${g.saved?`<b>Пандус сократит</b> пути в сумме на ${anFmt(g.saved)} м (в среднем на ${anFmt(g.saved/Math.max(1,g.pairs-g.conn))} м на путь).`:''}${g.conn?` <b>Откроет путь</b> между местами, которые сейчас не связаны без барьеров. Затронуто пар мест: ${g.conn}.`:''}</p>
+   ${g.stN?`<p><b>Дорога до ближайшей остановки</b> станет короче для ${g.stN} мест района.</p>`:''}
+   <p class="mut">${g.kind==='step'?`Ступени ${g.maxStep} см, длина ${g.len} м.`:`Сообщения: ${esc(g.reps.join('; '))}.`}</p>
+   <div class="row"><button type="button" class="btn sec sm" data-a2="anFocus" data-id="${i}">Показать на карте</button><button type="button" class="btn sm" data-a2="anLetter" data-id="${i}">Составить обращение</button></div></div>`).join(''):'<p class="mut">Барьеров, которые заметно удлиняют пути, не найдено.</p>'}
+  ${zero?`<p class="mut">Ещё ${zero} барьеров почти не влияют на пути между местами: их обходят рядом.</p>`:''}`;
+  return}
+ // зона досягаемости
+ if(!AN.reach)anReach();const r=AN.reach,pc=r.lenB?Math.round(r.lenA/r.lenB*100):100;
+ el.innerHTML=`<h2>Анализ района</h2>${anSeg()}
+ <h3>Зона досягаемости</h3>
+ <p class="mut">Куда можно дойти от выбранной точки по дорожкам без барьеров для вашего профиля «${esc(S.profile.name)}», и что барьеры отрезают. Время и скорость не используются, только расстояние.</p>
+ <label class="fld">Откуда<select data-an="start">${placeOptions(anStartKey())}</select></label>
+ <label class="fld">Расстояние пешком<select data-an="R">${[200,400,600,800,1000].map(v=>`<option value="${v}"${AN.R===v?' selected':''}>${v} м</option>`).join('')}</select></label>
+ <div class="facts"><span class="fact" style="background:var(--soft);color:var(--ink)">Доступно дорожек: ${pc}%</span><span class="fact" style="background:var(--soft);color:var(--ink)">Мест: ${r.pa} из ${r.pb}</span></div>
+ <p>Из точки «${esc(placeName(r.key))}» за ${AN.R} м доступно <b>${anFmt(r.lenA)} м</b> дорожек из ${anFmt(r.lenB)} м. Барьеры отрезают <b>${anFmt(r.lenB-r.lenA)} м</b> (${100-pc}%).</p>
+ <p class="mut"><span style="color:var(--ok);font-weight:700">Зелёным</span> на карте отмечено доступное, <span style="color:var(--warn);font-weight:700">оранжевым</span> то, что отрезано барьерами.</p>
+<p><b>Остановки в этом радиусе:</b> доступно ${r.stA} из ${r.stB}${r.stLost.length?`. Отрезаны барьерами: ${esc(r.stLost.join(', '))}`:''}.</p>
+ ${r.lostP.length?`<h3>Не достижимы из-за барьеров</h3><ul class="l">${r.lostP.slice(0,10).map(p=>`<li>${esc(p.name)}</li>`).join('')}</ul>`:'<p class="ok"><b>Все места в этом радиусе достижимы без барьеров.</b></p>'}
+ <h3>Острова изоляции</h3><p class="mut">${r.isl?`Частей сети, полностью отрезанных барьерами от основной: ${r.isl} (участков: ${r.islNodes}), мест на них: ${r.islP.length}${r.islP.length?': '+esc(r.islP.slice(0,6).map(p=>p.name).join(', ')):''}.`:'Полностью отрезанных частей сети нет.'}</p>`}
+document.addEventListener('change',ev=>{const t=ev.target;if(!t.dataset||!t.dataset.an)return;if(t.dataset.an==='start')AN.start=t.value;if(t.dataset.an==='R')AN.R=+t.value;AN.reach=null;drawAnalysis();drawMap()});
 /* ---------- ПОГОДА (3) ---------- */
 const WCOND={clear:'Сухо, без осадков',rain:'Дождь',snow:'Снег',ice:'Гололёд',fog:'Туман'};
+const fnum=v=>String(Math.round(v*10)/10).replace('.',',');
+function wxDetail(){const w=S.weather||{},a=[];if(w.temp!=null&&w.temp!=='')a.push('температура '+(w.temp>0?'+':'')+w.temp+'°C');if(w.wind!=null&&w.wind!=='')a.push('ветер '+fnum(w.wind)+' м/с');if(w.prec!=null&&w.prec!=='')a.push('осадки '+(+w.prec>0?fnum(w.prec)+' мм':'нет'));if(w.pres!=null&&w.pres!=='')a.push('давление '+Math.round(w.pres)+' мм рт. ст.');return a}
+function wxNote(){const w=S.weather||{cond:'clear'},d=wxDetail();if(w.src!=='auto'&&w.src!=='manual'&&!d.length)return '';const adv=[];if(w.wind>=10)adv.push('сильный ветер, осторожнее на открытых участках');if(w.temp<=-15)adv.push('сильный мороз');if(w.temp>=30)adv.push('жара, возьмите воду');
+ return `<p class="mut" role="note"><b>Погода сейчас:</b> ${esc((WCOND[w.cond]||'').toLowerCase())}${d.length?', '+esc(d.join(', ')):''}${d.length&&/\.$/.test(d[d.length-1])?'':'.'}${adv.length?' '+esc(adv.join('; '))+'.':''}${w.src==='manual'?' Задано вручную.':w.ts?' Обновлено '+esc(fmtDT(w.ts))+'.':''}</p>`}
 const weatherLine=()=>{const w=S.weather||{cond:'clear'};return (WCOND[w.cond]||'—')+(w.temp!=null&&w.temp!==''?', '+(w.temp>0?'+':'')+w.temp+'°':'')};
 async function fetchWeather(){const w=S.weather;try{const c=new AbortController(),tm=setTimeout(()=>c.abort(),7000);
- const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=55.869&longitude=37.636&current=temperature_2m,weather_code&timezone=Europe%2FMoscow',{signal:c.signal});clearTimeout(tm);
+ const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=55.869&longitude=37.636&current=temperature_2m,weather_code,wind_speed_10m,precipitation,surface_pressure&wind_speed_unit=ms&timezone=Europe%2FMoscow',{signal:c.signal});clearTimeout(tm);
  const d=(await r.json()).current,wc=d.weather_code,t=Math.round(d.temperature_2m);let cond='clear';
  if([71,72,73,75,77,85,86].includes(wc))cond='snow';else if([56,57,66,67].includes(wc))cond='ice';else if([51,53,55,61,63,65,80,81,82,95,96,99].includes(wc))cond='rain';else if([45,48].includes(wc))cond='fog';
  if(cond==='rain'&&t<=0)cond='ice';
- S.weather={cond,temp:t,src:'auto',ts:Date.now()};save();recompute('Погода обновлена: '+weatherLine());drawSub('weather')}
+ S.weather={cond,temp:t,wind:d.wind_speed_10m,prec:d.precipitation,pres:d.surface_pressure!=null?d.surface_pressure*0.750062:null,src:'auto',ts:Date.now()};save();recompute('Погода обновлена: '+weatherLine());drawSub('weather')}
  catch(e){S.weather={...w,err:'не удалось загрузить (нет сети или доступ запрещён), использованы последние данные'};drawSub('weather');toast('Не удалось получить погоду. Укажите её вручную')}}
 function drawWeather(){const w=S.weather,el=$('#tp-weather'),rep=liveReports().filter(r=>/ремонт|перекрыт/i.test(r.type));
  el.innerHTML=`<h2>Погода и ремонты</h2>
- <div class="note"><b>Сейчас: ${esc(weatherLine())}</b><span class="mut">${w.src==='auto'?'получено из интернета '+fmtDT(w.ts):w.src==='manual'?'задано вручную':'не загружалась, считаем что сухо'}${w.err?'. '+esc(w.err):''}</span></div>
+ <div class="note"><b>Сейчас: ${esc(weatherLine())}</b>${wxDetail().length?'<span class="mut">'+esc(wxDetail().join(', '))+'</span>':''}<span class="mut">${w.src==='auto'?'получено из интернета '+fmtDT(w.ts):w.src==='manual'?'задано вручную':'не загружалась, считаем что сухо'}${w.err?'. '+esc(w.err):''}</span></div>
  <div class="row"><button class="btn" data-a2="wxFetch">Обновить из интернета</button></div>
  <label>Погодные условия (вручную)<select id="wxCond">${Object.entries(WCOND).map(([k,t])=>`<option value="${k}"${w.cond===k?' selected':''}>${t}</option>`).join('')}</select></label>
  <label>Температура, °C (необязательно)<input type="number" id="wxTemp" value="${w.temp??''}" min="-50" max="50"></label>
+ <label>Ветер, м/с (необязательно)<input type="number" id="wxWind" value="${w.wind==null?'':Math.round(w.wind*10)/10}" min="0" max="60" step="0.1"></label>
+ <label>Осадки, мм (необязательно)<input type="number" id="wxPrec" value="${w.prec==null?'':Math.round(w.prec*10)/10}" min="0" max="200" step="0.1"></label>
+ <label>Давление, мм рт. ст. (необязательно)<input type="number" id="wxPres" value="${w.pres==null?'':Math.round(w.pres)}" min="600" max="800"></label>
  <p class="mut">Погода меняет оценку маршрута: при гололёде опасны ступени и уклоны, при дожде и снеге хуже брусчатка и щебень. Без интернета используются последние сохранённые условия.</p>
  <h3>Ремонтные работы и временные ограничения (${rep.length})</h3>
  ${rep.length?rep.map(r=>{const e=edges[r.edge];return `<div class="note"><b>${esc(r.type)}</b><span class="mut">${esc(e.name)} · ${esc(e.from)} → ${esc(e.to)}${r.until?' · до '+fmtDate(r.until):' · срок не указан'}</span></div>`}).join(''):'<p class="mut">Сейчас ремонтов и перекрытий нет. Их можно добавить через «Сообщить», указав срок.</p>'}`}
@@ -1157,7 +1332,7 @@ function drawOffline(){const el=$('#tp-offline'),sv=S.saved||[];
 /* ---------- ФУНКЦИИ, КИОСК (4, «отключить неиспользуемые») ---------- */
 function drawFeat(){const el=$('#tp-feat');
  el.innerHTML=`<h2>Функции и режим киоска</h2><p class="mut">Неиспользуемые функции можно отключить: они исчезнут из меню.</p>
- ${[['weather','Погода и ремонты'],['voice','Голос и жесты'],['emerg','Экстренный вызов'],['events','Мероприятия'],['escort','Заявка на сопровождение'],['trusted','Доверенное лицо'],['comm','Группы и чаты'],['feedback','Обратная связь и поддержка'],['analytics','Аналитика для органов власти']].map(([k,t])=>`<label class="check"><input type="checkbox" data-feat="${k}"${featOn(k)?' checked':''}>${t}</label>`).join('')}
+ ${[['transit','Транспорт'],['weather','Погода и ремонты'],['voice','Голос и жесты'],['emerg','Экстренный вызов'],['events','Мероприятия'],['escort','Заявка на сопровождение'],['trusted','Доверенное лицо'],['comm','Группы и чаты'],['feedback','Обратная связь и поддержка'],['analysis','Анализ района'],['analytics','Аналитика для органов власти']].map(([k,t])=>`<label class="check"><input type="checkbox" data-feat="${k}"${featOn(k)?' checked':''}>${t}</label>`).join('')}
  <h3>Сроки обновления данных</h3><label>Данные считаются устаревшими через<select id="ttlSel">${[[90,'3 месяца'],[180,'6 месяцев'],[365,'1 год'],[730,'2 года']].map(([d,t])=>`<option value="${d}"${(S.ttl||365)===d?' selected':''}>${t}</option>`).join('')}</select></label>
  <h3>Режим киоска (для учреждений и банков)</h3>
  <p class="mut">Для информационного терминала и работы сотрудника с гражданином: крупный интерфейс, ничего не сохраняется, а после 90 секунд без действий сеанс автоматически завершается и данные стираются.</p>
@@ -1208,17 +1383,24 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a2]');if
   if(b.dataset.kind==='fav')r=k.filter(x=>{try{placeName(x.from);placeName(x.to);return true}catch(e){return false}})[+id];
   else{const seen=new Set((S.favs||[]).map(f=>f.from+'|'+f.to)),rec=[];for(let i=k.length-1;i>=0&&rec.length<4;i--){const h=k[i],kk=h.from+'|'+h.to;if(seen.has(kk))continue;try{placeName(h.from);placeName(h.to)}catch(e){continue}seen.add(kk);rec.push(h)}r=rec[+id]}
   if(!r)break;FILLED.from=FILLED.to=true;S.from=r.from;S.to=r.to;if(r.mode)S.mode=r.mode;curRoute=null;drawRoute();drawToday();noteHist();save();break}
+ case'trWalk':{FILLED.from=FILLED.to=true;S.from=b.dataset.from;S.to=b.dataset.to;curRoute=null;S.tab='route';drawTabs();drawRoute();try{buildRoutes(true)}catch(e){}drawToday();noteHist();save();break}
+ case'trSwap':{const f=TRS.from;TRS.from=TRS.to;TRS.to=f;drawTransit();break}
+ case'trOpen':{TRS.from=FILLED.from?S.from:CENTER_KEY;S.tab='transit';drawTabs();break}
  case'qrOpen':QRS.from=S.from;QRS.to=S.to;QRS.mode=S.mode;openSheet(qrHtml('route'));break;
  case'qrTab':openSheet(qrHtml(id));break;
  case'qrCopy':{const u=qrUrl(QRS.tab,QRS.from,QRS.to,QRS.mode);try{navigator.clipboard.writeText(u).then(()=>toast('Ссылка скопирована'),()=>toast('Не удалось скопировать. Выделите ссылку вручную'))}catch(e){toast('Не удалось скопировать. Выделите ссылку вручную')}break}
  case'qrShare':{const u=qrUrl(QRS.tab,QRS.from,QRS.to,QRS.mode);try{if(navigator.share){navigator.share({title:'АТЛАС',url:u}).catch(()=>{})}else toast('На этом устройстве нет общего доступа. Скопируйте ссылку')}catch(e){}break}
+ case'anSub':AN.sub=id;drawAnalysis();drawMap();break;
+ case'anFocus':{AN.focus=+id;const g=AN.rank[+id];if(g){const w=260,hh=w*537/960;vb={x:g.cx-w/2,y:g.cy-hh/2,w,h:hh};setVB();drawMap();try{$('.mapbox').scrollIntoView({block:'center',behavior:'smooth'})}catch(e){}}break}
+ case'anLetter':{const g=AN.rank[+id];if(!g)break;openSheet(`<h2>Обращение в управу</h2><p>Текст составлен по данным карты. Впишите свои имя и контакты и проверьте текст перед отправкой. Отправить его можно в управу района или через городской портал обращений.</p><textarea id="anLetterTx" rows="16" style="width:100%;font:inherit;line-height:1.4;padding:.6rem;border:1.5px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink)">${esc(anLetter(g))}</textarea><div class="row"><button type="button" class="btn" data-a2="anCopy2">Скопировать текст</button></div>`);break}
+ case'anCopy2':{const t=$('#anLetterTx');copyText(t?t.value:'','Текст обращения скопирован');break}
  case'hintGo':S.tab='route';drawTabs();{const q=$('#fromQ');if(q)q.focus()}window.scrollTo({top:0});break;
  case'navRep':openSheet(`<h2>Сообщить о проблеме здесь</h2><p>Сообщение привяжется к участку, где вы сейчас находитесь. Выберите, что не так.</p><div class="cards">${RTYPES.map((t,i)=>`<button type="button" class="btn sec" data-a2="navRepSend" data-id="${i}">${esc(t)}</button>`).join('')}</div>`);break;
  case'closeSh':closeSheet();break;
  case'navRepSend':{const m=NAV.m,r=NAV.route;if(!m||!r){closeSheet();break}let i=0;while(i<r.es.length-1&&m.cum[i+1]<=NAV.s)i++;const e=r.es[i],t=RTYPES[+id];
   S.reports.push({id:Date.now(),edge:e.id,type:t,text:'',ts:Date.now(),confirms:1,open:true,until:0,photo:null,to:AUTH(t)});save();closeSheet();toast('Спасибо! Сообщение принято: «'+t+'», участок «'+e.name+'»');try{drawToday();drawMap();navRender()}catch(err){}break}
  case'kioskKeep':closeSheet();kioskReset();break;
- case'navAsk':navAsk();break;case'navGps':closeSheet();navStart('gps');break;case'navSim':closeSheet();navStart('sim');break;
+ case'navAsk':navAsk();break;case'navWalk':closeSheet();navStart('walk');break;case'walkNext':navWalkGo(NAV.walkI+1);break;case'walkPrev':navWalkGo(NAV.walkI-1);break;case'navGps':closeSheet();navStart('gps');break;case'navSim':closeSheet();navStart('sim');break;
  case'navStop':navStop();break;case'navVoice':NAV.voice=!NAV.voice;if(!NAV.voice){try{speechSynthesis.cancel()}catch(e){}}NAV.sig='';navHud();break;
  case'navSteps':openStep(NAV.on&&NAV.pos?navNext().idx:0);break;case'navPause':NAV.paused=!NAV.paused;NAV.sig='';navHud();break;
  case'navFollow':NAV.follow=true;navRender();break;case'navReroute':navReroute();break;
@@ -1235,7 +1417,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a2]');if
  case'sosOpen':openEmerg('amb');break;
  }});
 document.addEventListener('change',ev=>{const t=ev.target,id=t.id;
- if(id==='wxCond'||id==='wxTemp'){const w=S.weather;w.cond=$('#wxCond').value;const v=$('#wxTemp').value;w.temp=v===''?null:+v;w.src='manual';w.ts=Date.now();delete w.err;save();recompute('Погода учтена: '+weatherLine());drawSub('weather');return}
+ if(['wxCond','wxTemp','wxWind','wxPrec','wxPres'].includes(id)){const w=S.weather;w.cond=$('#wxCond').value;const v=$('#wxTemp').value,nv=x=>{const q=$(x).value;return q===''?null:+q};w.temp=v===''?null:+v;w.wind=nv('#wxWind');w.prec=nv('#wxPrec');w.pres=nv('#wxPres');w.src='manual';w.ts=Date.now();delete w.err;save();recompute('Погода учтена: '+weatherLine());drawSub('weather');return}
  if(['emFio','emDob','emOms','emTaxi'].includes(id)){const m=S.emerg;m.fio=$('#emFio').value;m.dob=$('#emDob').value;m.oms=$('#emOms').value;m.taxi=$('#emTaxi').value;save();return}
  if(id==='emShare'){S.emerg.share=t.checked;save();return}
  if(id==='homeSel'){S.home=t.value||null;save();drawEvents();return}
@@ -1512,13 +1694,14 @@ function navHud(){if(!NAV.on)return;let ic='straight',d='',sx='',sub='',w='';
   if(NAV.arrived){ic='arrive';d='Вы пришли';sx=placeName(S.to)}
   else if(NAV.off){d='Вы вне маршрута';sx=`Отклонение ${Math.round(NAV.dev)} м. Вернитесь на линию маршрута`+(NAV.mode==='gps'?' или постройте путь заново':'')}
   else{ic=n.nx.turn;d=fmtD(n.d);sx=navPhrase(n.nx)}
-  if(!NAV.arrived)sub=(NAV.lost?'Сигнал GPS потерян, жду. ':'')+`Сейчас: ${n.cur.street} · осталось ${n.rem} м`;
+  if(NAV.mode==='walk')sub=`Прогулка заранее · шаг ${NAV.walkI+1} из ${NAV.m.mans.length}`+(NAV.arrived?'':` · до финиша ${n.rem} м`);else if(!NAV.arrived)sub=(NAV.lost?'Сигнал GPS потерян, жду. ':'')+`Сейчас: ${n.cur.street} · осталось ${n.rem} м`;
   const wn=NAV.arrived||NAV.off?null:NAV.m.warn.find(x=>x.end>NAV.s&&x.at<=NAV.s+90);
   if(wn)w=wn.at<=NAV.s?`На этом участке: ${wn.t}`:`Впереди через ${fmtD(Math.round(wn.at-NAV.s))}: ${wn.t}`;
   if(NAV.lastIdx!==n.idx||NAV.lastArr!==NAV.arrived||NAV.lastOff!==NAV.off){NAV.lastIdx=n.idx;NAV.lastArr=NAV.arrived;NAV.lastOff=NAV.off;say(d+'. '+sx)}}
  $('#nhIc').innerHTML=navIcon(ic);$('#nhD').textContent=d;$('#nhS').textContent=sx;$('#nhSub').textContent=sub;const W=$('#nhW');W.hidden=!w;W.textContent=w;
- const sig=[NAV.follow,NAV.off,NAV.voice,NAV.paused,NAV.mode,NAV.arrived].join();
+ const sig=[NAV.follow,NAV.off,NAV.voice,NAV.paused,NAV.mode,NAV.arrived,NAV.walkI].join();
  if(sig!==NAV.sig){NAV.sig=sig;const hadFocus=$('#navbar').contains(document.activeElement);
+  if(NAV.mode==='walk'){const N=NAV.m.mans.length;$('#navbar').innerHTML=`<button type="button" class="btn dng" data-a2="navStop">Закончить</button><button type="button" class="btn sec" data-a2="walkPrev"${NAV.walkI<=0?' disabled':''}>← Назад</button><button type="button" class="btn pri" data-a2="walkNext"${NAV.walkI>=N-1?' disabled':''}>Дальше →</button>${!NAV.follow?'<button type="button" class="btn sec" data-a2="navFollow">К шагу</button>':''}`;if(hadFocus){const f=$('#navbar .pri')||$('#navbar button');if(f)f.focus()}return}
   $('#navbar').innerHTML=`<button type="button" class="btn dng" data-a2="navStop">Завершить</button>${NAV.arrived?'':`<button type="button" class="btn sec" data-a2="navVoice" aria-pressed="${NAV.voice}">Озвучка: ${NAV.voice?'вкл':'выкл'}</button><button type="button" class="btn sec" data-a2="navSteps">Шаги</button><button type="button" class="btn sec" data-a2="navRep">Сообщить</button>`}${NAV.mode==='sim'&&!NAV.arrived?`<button type="button" class="btn sec" data-a2="navPause">${NAV.paused?'Продолжить':'Пауза'}</button>`:''}${!NAV.follow?'<button type="button" class="btn pri" data-a2="navFollow">К моему положению</button>':''}${NAV.off&&NAV.mode==='gps'?'<button type="button" class="btn pri" data-a2="navReroute">Построить заново отсюда</button>':''}`;
   if(hadFocus){const f=$('#navbar button');if(f)f.focus()}}}
 function navSpeak(){if(!NAV.on||!NAV.pos)return;const n=navNext(),i=n.idx+1;
@@ -1536,21 +1719,24 @@ function navFeed(raw,sim){if(!NAV.on||NAV.arrived)return;const m=NAV.m,pr=navPro
  navRender();navSpeak()}
 function navAsk(){if(!curRoute||!curRoute.es.length){toast('Сначала постройте маршрут');return}
  openSheet(`<h2>Начать движение</h2><p>На карте появится стрелка: она показывает, где вы находитесь и куда идти. Сверху будут подсказки: «через 35 м поверните направо» и предупреждения о препятствиях.</p>
-  <div class="row"><button class="btn" data-a2="navGps">По GPS (на улице)</button><button class="btn sec" data-a2="navSim">Демонстрация без GPS</button></div>
+  <div class="row"><button class="btn" data-a2="navGps">По GPS (на улице)</button><button class="btn sec" data-a2="navSim">Демонстрация без GPS</button><button class="btn sec" data-a2="navWalk">Пройти заранее по шагам</button></div>
   <p class="mut">Геопозиция используется только на вашем устройстве и никуда не отправляется. Когда браузер спросит, разрешите доступ. Для GPS нужен защищённый адрес (https).</p>`)}
 function navStart(mode){const r=curRoute;if(!r||!r.es.length){toast('Сначала постройте маршрут');return}
  if(mode==='gps'&&!navigator.geolocation){toast('Геолокация недоступна в этом браузере. Запускаю демонстрацию');mode='sim'}
  navStop(true);const prev=S.view.mapMode||'plan';S.view.mapMode='plan';
- NAV={on:true,mode,route:r,m:navModel(r),s:0,simS:0,dev:0,pos:null,raw:null,hd:0,offCnt:0,off:false,follow:true,voice:S.preset==='vision',arrived:false,first:true,watch:null,timer:null,spoken:{},zoomW:260,paused:false,prevMode:prev,sig:''};
+ NAV={on:true,mode,route:r,m:navModel(r),s:0,simS:0,dev:0,pos:null,raw:null,hd:0,offCnt:0,off:false,follow:true,voice:S.preset==='vision',arrived:false,first:true,watch:null,timer:null,spoken:{},zoomW:260,paused:false,prevMode:prev,sig:'',walkI:0};
  document.body.classList.add('navon');$('#navhud').hidden=false;$('#navbar').hidden=false;
  drawMap();navHud();
- if(mode==='sim'){const p=navPointAt(NAV.m,0);navFeed({x:p.x,y:p.y},true);
+ if(mode==='walk'){navWalkGo(0)}
+ else if(mode==='sim'){const p=navPointAt(NAV.m,0);navFeed({x:p.x,y:p.y},true);
   NAV.timer=setInterval(()=>{if(NAV.paused||NAV.arrived)return;NAV.simS+=Math.max(2.2,NAV.m.total/180);const q=navPointAt(NAV.m,NAV.simS);navFeed({x:q.x,y:q.y},true)},500)}
  else{NAV.watch=navigator.geolocation.watchPosition(p=>{const q=toPx(p.coords.latitude,p.coords.longitude);
    if(NAV.first&&!inBox(q)){navOutside();return}navFeed(q,false)},
   e=>{if(e.code!==1){if(NAV.on){NAV.lost=true;navHud()}return}navStop(true);openSheet(`<h2>Нет доступа к геопозиции</h2><p>Разрешите доступ к геопозиции для этого сайта в настройках браузера. Пока можно посмотреть, как работает навигация, в демонстрации.</p><button class="btn" data-a2="navSim">Запустить демонстрацию</button>`)},
   {enableHighAccuracy:true,maximumAge:2000,timeout:20000})}
  setTimeout(()=>{const f=$('#navbar button');if(f)f.focus()},50)}
+function navWalkGo(k){if(!NAV.on||NAV.mode!=='walk')return;const m=NAV.m,N=m.mans.length;k=Math.max(0,Math.min(N-1,k));NAV.walkI=k;NAV.arrived=false;NAV.first=true;
+ const s=k>=N-1?m.total:m.mans[k].at+(k===0?0:3),p=navPointAt(m,s);NAV.simS=s;navFeed({x:p.x,y:p.y},true);NAV.follow=true;navRender();NAV.sig=''}
 function navOutside(){navStop(true);openSheet('<h2>Вы за пределами карты</h2><p>Ваше положение сейчас вне района Южное Медведково, поэтому стрелку показать не на чем. Можно посмотреть, как работает навигация, в демонстрации.</p><button class="btn" data-a2="navSim">Запустить демонстрацию</button>')}
 function navStop(quiet){const was=NAV.on;if(NAV.timer)clearInterval(NAV.timer);if(NAV.watch!=null&&navigator.geolocation)navigator.geolocation.clearWatch(NAV.watch);
  try{speechSynthesis.cancel()}catch(e){}
@@ -1560,6 +1746,7 @@ function navStop(quiet){const was=NAV.on;if(NAV.timer)clearInterval(NAV.timer);i
 function navReroute(){if(!NAV.on||!NAV.raw)return;const x=NAV.raw.x,y=NAV.raw.y,n=snapNode(x,y),key=addCustom({name:'Моё местоположение',x,y,node:n.id,dist:n.d}),mode=NAV.mode;
  FILLED.from=true;navStop(true);S.from=key;curRoute=null;buildRoutes(false);drawToday();noteHist();save();navStart(mode)}
 
+document.addEventListener('keydown',ev=>{if(NAV&&NAV.on&&NAV.mode==='walk'&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')){if(ev.key==='ArrowRight'){ev.preventDefault();navWalkGo(NAV.walkI+1)}else if(ev.key==='ArrowLeft'){ev.preventDefault();navWalkGo(NAV.walkI-1)}}});
 if(S.kiosk)applyKiosk();
 
 load();applyView();setVB();refreshAll();
