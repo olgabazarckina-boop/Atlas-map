@@ -719,7 +719,7 @@ function buildRoutes(announce){
  allRoutes=Object.keys(MODES).map(analyse);
  if(!allRoutes.includes(curRoute)){curRoute=allRoutes.find(r=>r.mode===S.mode)||allRoutes[0]}
  const best=Math.max(...allRoutes.map(r=>r.score));
- if($('#variants'))$('#variants').innerHTML=!(FILLED.from&&FILLED.to)?'<p class="mut">Укажите, откуда и куда идти, и нажмите «Построить маршруты».</p>':allRoutes.map(r=>{const [c,t]=verdict(r.score),dup=allRoutes.find(o=>o!==r&&o.key===r.key&&allRoutes.indexOf(o)<allRoutes.indexOf(r));
+ if($('#variants'))$('#variants').innerHTML=!(FILLED.from&&FILLED.to)?'<p class="mut">Укажите, откуда и куда идти, и нажмите «Построить маршруты».</p>':wxBox()+allRoutes.map(r=>{const [c,t]=verdict(r.score),dup=allRoutes.find(o=>o!==r&&o.key===r.key&&allRoutes.indexOf(o)<allRoutes.indexOf(r));
   return `<div class="card${r===curRoute?' sel':''}"><div class="top"><h3>${MODES[r.mode]}</h3>${ring(r.score,c)}</div>
   <div><span class="pill ${c}">${t}</span> ${r.score===best?'<span class="pill ok">лучший</span>':''}</div>
   <p class="mut">${r.len} м · барьеров: ${r.hard} · неудобств: ${r.soft} · скамеек рядом: ${r.rests}${dup?` · совпадает с «${MODES[dup.mode]}»`:''}</p>
@@ -1145,16 +1145,18 @@ document.addEventListener('change',ev=>{const t=ev.target;if(!t.dataset||!t.data
 const WCOND={clear:'Сухо, без осадков',rain:'Дождь',snow:'Снег',ice:'Гололёд',fog:'Туман'};
 const fnum=v=>String(Math.round(v*10)/10).replace('.',',');
 function wxDetail(){const w=S.weather||{},a=[];if(w.temp!=null&&w.temp!=='')a.push('температура '+(w.temp>0?'+':'')+w.temp+'°C');if(w.wind!=null&&w.wind!=='')a.push('ветер '+fnum(w.wind)+' м/с');if(w.prec!=null&&w.prec!=='')a.push('осадки '+(+w.prec>0?fnum(w.prec)+' мм':'нет'));if(w.pres!=null&&w.pres!=='')a.push('давление '+Math.round(w.pres)+' мм рт. ст.');return a}
+const APP_BUILD='29';
+function wxBox(){const w=S.weather||{},n=wxNote();if(!n)return '';return `<div class="note" id="wxBox">${n.replace(/<p class="mut" role="note">/,'<p role="note" style="margin:0">')}${w.err?`<p class="mut" style="margin:.3rem 0 0">${esc(w.err)}</p>`:''}<p class="mut" style="margin:.3rem 0 0;font-size:.8rem">Версия приложения ${APP_BUILD}. <button type="button" class="btn sec sm" data-a2="wxFetch">Обновить погоду</button></p></div>`}
 function wxNote(){const w=S.weather||{cond:'clear'},d=wxDetail();if(w.src!=='auto'&&w.src!=='manual'&&!d.length)return `<p class="mut" role="note"><b>Погода:</b> данные ещё не загружены. <button type="button" class="btn sec sm" data-a2="wxFetch">Загрузить</button></p>`;const adv=[];if(w.wind>=10)adv.push('сильный ветер, осторожнее на открытых участках');if(w.temp<=-15)adv.push('сильный мороз');if(w.temp>=30)adv.push('жара, возьмите воду');
  return `<p class="mut" role="note"><b>Погода сейчас:</b> ${esc((WCOND[w.cond]||'').toLowerCase())}${d.length?', '+esc(d.join(', ')):''}${d.length&&/\.$/.test(d[d.length-1])?'':'.'}${adv.length?' '+esc(adv.join('; '))+'.':''}${w.src==='manual'?' Задано вручную.':w.ts?' Обновлено '+esc(fmtDT(w.ts))+'.':''}</p>`}
 const weatherLine=()=>{const w=S.weather||{cond:'clear'};return (WCOND[w.cond]||'—')+(w.temp!=null&&w.temp!==''?', '+(w.temp>0?'+':'')+w.temp+'°':'')};
-async function fetchWeather(silent){const w=S.weather;try{const c=new AbortController(),tm=setTimeout(()=>c.abort(),7000);
- const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=55.869&longitude=37.636&current=temperature_2m,weather_code,wind_speed_10m,precipitation,surface_pressure&wind_speed_unit=ms&timezone=Europe%2FMoscow',{signal:c.signal});clearTimeout(tm);
- const d=(await r.json()).current,wc=d.weather_code,t=Math.round(d.temperature_2m);let cond='clear';
+async function fetchWeather(silent){const w=S.weather;try{
+ const r=await Promise.race([fetch('https://api.open-meteo.com/v1/forecast?latitude=55.869&longitude=37.636&current=temperature_2m,weather_code,wind_speed_10m,precipitation,surface_pressure&wind_speed_unit=ms&timezone=Europe%2FMoscow'),new Promise((_,rj)=>setTimeout(()=>rj(new Error('нет ответа за 8 секунд')),8000))]);
+ const d=(await Promise.race([r.json(),new Promise((_,rj)=>setTimeout(()=>rj(new Error('ответ не прочитан')),8000))])).current,wc=d.weather_code,t=Math.round(d.temperature_2m);let cond='clear';
  if([71,72,73,75,77,85,86].includes(wc))cond='snow';else if([56,57,66,67].includes(wc))cond='ice';else if([51,53,55,61,63,65,80,81,82,95,96,99].includes(wc))cond='rain';else if([45,48].includes(wc))cond='fog';
  if(cond==='rain'&&t<=0)cond='ice';
  S.weather={cond,temp:t,wind:d.wind_speed_10m,prec:d.precipitation,pres:d.surface_pressure!=null?d.surface_pressure*0.750062:null,src:'auto',ts:Date.now()};save();recompute('Погода обновлена: '+weatherLine());drawSub('weather')}
- catch(e){S.weather={...w,err:'не удалось загрузить (нет сети или доступ запрещён), использованы последние данные'};drawSub('weather');if(!silent)toast('Не удалось получить погоду. Укажите её вручную')}}
+ catch(e){S.weather={...w,err:'Погоду загрузить не удалось: '+((e&&e.message)||'нет сети или доступ запрещён')+'. Можно ввести вручную: Ещё → Погода и ремонты.'};try{buildRoutes(false)}catch(_){}drawSub('weather');if(!silent)toast('Не удалось получить погоду. Укажите её вручную')}}
 function drawWeather(){const w=S.weather,el=$('#tp-weather'),rep=liveReports().filter(r=>/ремонт|перекрыт/i.test(r.type));
  el.innerHTML=`<h2>Погода и ремонты</h2>
  <div class="note"><b>Сейчас: ${esc(weatherLine())}</b>${wxDetail().length?'<span class="mut">'+esc(wxDetail().join(', '))+'</span>':''}<span class="mut">${w.src==='auto'?'получено из интернета '+fmtDT(w.ts):w.src==='manual'?'задано вручную':'не загружалась, считаем что сухо'}${w.err?'. '+esc(w.err):''}</span></div>
